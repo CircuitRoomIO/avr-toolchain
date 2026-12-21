@@ -1,6 +1,6 @@
 # AVR Toolchain for the browser
 
-[Español](README.es.md) · [License](LICENSE) · [Upstream notices](THIRD_PARTY.md)
+[License](LICENSE) · [Upstream notices](THIRD_PARTY.md)
 
 Compile an Arduino Uno R3 sketch to Intel HEX inside a browser worker. The target is an ATmega328P running at 16 MHz. You can use this tool independently of CircuitRoom.
 
