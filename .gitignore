@@ -1,0 +1,11 @@
+node_modules/
+__pycache__/
+*.log
+.DS_Store
+/build/
+/out/
+/dist/
+/sources/
+/notices/
+/build-inputs.lock
+/SHA256SUMS
