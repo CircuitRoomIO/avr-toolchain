@@ -5,38 +5,51 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { readCompiler } from './pack.mjs';
 
 const [, , directory, sketch] = process.argv;
 assert(directory, 'Usage: node check.mjs DIST [FILE.ino]');
 const { chromium } = createRequire(import.meta.url)('@playwright/test');
-const { worker, archive } = readCompiler(directory);
-
-const browser = await chromium.launch();
-try {
-  const page = await browser.newPage();
-  const unexpected = [];
-  await page.route('**/*', route => {
-    const url = route.request().url();
-    if (url === 'http://uno.invalid/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html>' });
-    if (url === 'http://uno.invalid/uno.bin') return route.fulfill({ contentType: 'application/octet-stream', body: archive });
-    if (url === 'http://uno.invalid/uno.worker.js') return route.fulfill({
-      contentType: 'text/javascript; charset=utf-8', body: worker,
-      headers: { 'content-security-policy': "default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src 'none'; worker-src 'none'" },
-    });
+const { worker, archive, entry, runtime } = readCompiler(directory);
+const unexpected = [];
+const files = new Map([
+  ['/', ['text/html', '<!doctype html><link rel="icon" href="data:,">']],
+  ['/uno.bin', ['application/octet-stream', archive]],
+  ['/uno.worker.js', ['application/octet-stream', worker]],
+  ['/compile.js', ['text/javascript', entry]],
+  ['/runtime.js', ['text/javascript', runtime]],
+]);
+const server = createServer(({ url }, res) => {
+  if (!files.has(url)) {
     unexpected.push(url);
-    return route.abort();
-  });
-  await page.goto('http://uno.invalid/');
+    return res.writeHead(404).end();
+  }
+  const [type, body] = files.get(url);
+  res.setHeader('content-type', type);
+  if (url === '/compile.js') {
+    res.setHeader('content-security-policy', "default-src 'none'; connect-src " + origin +
+      "/uno.worker.js " + origin + "/uno.bin; worker-src " + origin + "/runtime.js");
+  } else if (url === '/runtime.js') {
+    res.setHeader('content-security-policy', "default-src 'none'; script-src blob: 'wasm-unsafe-eval'; connect-src 'none'; worker-src 'none'");
+  }
+  res.end(body);
+});
+const browser = await chromium.launch();
+let origin;
+try {
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  origin = 'http://127.0.0.1:' + server.address().port;
+  const page = await browser.newPage();
+  await page.goto(origin);
   const compile = source => page.evaluate(async source => {
-    const archive = await (await fetch('/uno.bin')).arrayBuffer();
-    const w = new Worker('/uno.worker.js', { type: 'module' });
+    const w = new Worker('/compile.js', { type: 'module' });
     try {
       return await new Promise((ok, fail) => {
         const timeout = setTimeout(() => fail(Error('Compiler timeout')), 30000);
         w.onerror = e => { clearTimeout(timeout); fail(Error(e.message)); };
         w.onmessage = e => { clearTimeout(timeout); ok(e.data); };
-        w.postMessage({ source, archive }, [archive]);
+        w.postMessage(source);
       });
     } finally { w.terminate(); }
   }, source);
@@ -59,11 +72,15 @@ try {
   else {
     assert.equal((await compile(blink)).hex, result.hex);
     const error = await compile('void setup() {}\nvoid loop() {\n  missingFunction();\n}\n');
+    assert.equal(error.error, 'compile');
     assert.equal(error.line, 3);
     for (const text of ['\0', 'a'.repeat(16385), 'á'.repeat(8193)]) {
-      assert.equal((await compile(text)).error, 'editError.invalid-sketch');
+      assert.equal((await compile(text)).error, 'invalid-source');
     }
     console.log('Blink, repeatability, HEX, diagnostics and input limits passed.');
   }
   assert.deepEqual(unexpected, []);
-} finally { await browser.close(); }
+} finally {
+  server.close();
+  await browser.close();
+}

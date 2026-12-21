@@ -69,24 +69,24 @@ async function compile(source, archive) {
 self.onmessage = async ({ data: { source, archive } }) => {
   self.onmessage = null;
   if (typeof source !== 'string' || source.includes('\0') || new TextEncoder().encode(source).length > 16384) {
-    return self.postMessage({ error: 'editError.invalid-sketch' });
+    return self.postMessage({ error: 'invalid-source' });
   }
   try {
     const hex = await compile(source, archive);
     for (const row of hex.trim().split(/\r?\n/)) {
       if (row === ':00000001FF') continue;
       if (row.slice(7, 9) !== '00' || parseInt(row.slice(3, 7), 16) + parseInt(row.slice(1, 3), 16) > 32256) {
-        return self.postMessage({ error: 'uno.sizeError' });
+        return self.postMessage({ error: 'size' });
       }
     }
     self.postMessage({ hex });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     if (/region .text. overflowed|will not fit in region .text./.test(message)) {
-      return self.postMessage({ error: 'uno.sizeError' });
+      return self.postMessage({ error: 'size' });
     }
     const diagnostic = message.match(/sketch\.ino:(\d+):(?:\d+:)?\s*(?:fatal )?error:\s*(.+)/);
-    self.postMessage({ error: 'uno.compileError', line: Number(diagnostic?.[1]) || undefined,
+    self.postMessage({ error: 'compile', line: Number(diagnostic?.[1]) || undefined,
       detail: (diagnostic?.[2] ?? message).slice(0, 360) });
   }
 };

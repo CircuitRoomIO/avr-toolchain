@@ -20,12 +20,20 @@ for (const file of readdirSync(root, { recursive: true })) {
 }
 for (const file of names) assert(files.has(file), 'Missing tool: ' + file);
 const { worker, archive, inputs } = pack(root, files);
+const integrity = data => 'sha256-' + Buffer.from(sha(data), 'hex').toString('base64');
+const entry = readFileSync(new URL('compile.js', import.meta.url), 'utf8')
+  .replace('@WORKER_INTEGRITY@', integrity(worker))
+  .replace('@ARCHIVE_INTEGRITY@', integrity(archive));
+const runtime = readFileSync(new URL('runtime.js', import.meta.url));
 const metadata = {
+  entry: sha(entry), runtime: sha(runtime),
   target: 'atmega328p', clock: 16000000,
   worker: sha(worker), archive: sha(archive), size: archive.length,
   inputs: Object.fromEntries(inputs),
 };
 mkdirSync(dest);
+writeFileSync(join(dest, 'compile.js'), entry);
+writeFileSync(join(dest, 'runtime.js'), runtime);
 writeFileSync(join(dest, 'uno.worker.js'), worker);
 writeFileSync(join(dest, 'uno.bin'), archive);
 writeFileSync(join(dest, 'uno.json'), JSON.stringify(metadata, null, 2) + '\n');

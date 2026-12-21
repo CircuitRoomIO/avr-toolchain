@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent
 RECIPE = """LICENSE Dockerfile sources.lock arduino-files.txt prepare.py
-build.sh common.sh native.sh uno.sh wasm.sh compiler.js pack.mjs bundle.mjs
+build.sh common.sh native.sh uno.sh wasm.sh compiler.js compile.js runtime.js pack.mjs bundle.mjs
 check.mjs rebuild-libraries.sh test-relink.mjs""".split()
 PROJECTS = {"gcc", "binutils", "gmp", "mpfr", "mpc", "avr-libc", "ArduinoCore-avr", "Servo"}
 

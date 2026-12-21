@@ -22,7 +22,9 @@ bash "$WORK/build/build.sh"
 
 | Under `$WORK/build/dist` | Purpose |
 |---|---|
-| `uno.worker.js` | Module worker with the tool loaders and compile pipeline |
+| `compile.js` | Browser entry point with pinned integrity values |
+| `runtime.js` | Isolated child worker for a single compilation |
+| `uno.worker.js` | Compiler module loaded from verified bytes |
 | `uno.bin` | Gzip archive of the WebAssembly modules and the AVR sysroot |
 | `uno.json` | Target, clock, archive size and SHA-256 digests of the worker, archive and inputs |
 
@@ -54,16 +56,18 @@ node check.mjs "$WORK/build/dist" "$WORK/blink.ino" > "$WORK/blink.hex"
 
 ## Worker interface
 
-Use a fresh module worker for each request. Verify the worker and raw archive against trusted digests before loading them. Pass `archive` as an ArrayBuffer with the original gzip bytes. A server should serve `uno.bin` as binary data and preserve its inner gzip layer. The caller handles timeout and cancellation by terminating the worker.
+Use a fresh module worker for each request. Send one UTF-8 sketch as a JavaScript string. The reply contains either Intel HEX in `hex` or an `error` code (`invalid-source`, `compile`, `size`, `runtime` or `unavailable`). The caller handles timeout and cancellation by terminating the worker.
+
+Serve all four files together. The trusted entry and child scripts require a JavaScript MIME type. Serve `uno.worker.js` and `uno.bin` as binary data and preserve the archive's gzip bytes. The entry verifies both downloads before passing them to a child module worker. The child imports the compiler from memory. See `check.mjs` for the HTTP headers restricting the entry to those resources and disabling network and child workers inside the compiler.
 
 ```js
-const worker = new Worker('/uno.worker.js', { type: 'module' });
+const worker = new Worker('/compile.js', { type: 'module' });
 worker.onmessage = ({ data }) => {
   worker.terminate();
   if (data.hex) console.log(data.hex);
   else console.error(data.error, data.line, data.detail);
 };
-worker.postMessage({ source, archive }, [archive]);
+worker.postMessage(source);
 ```
 
 The worker uses fixed tool arguments and an in-memory filesystem. It requires WebAssembly and `DecompressionStream`. It can run with network access disabled. Keep compiler diagnostics as plain text. The input limit is 16,384 UTF-8 bytes with no NUL characters. The linker checks 32,256 bytes of program space and 2,048 bytes of static SRAM. Stack and heap use at runtime depend on the program.

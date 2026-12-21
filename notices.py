@@ -171,7 +171,7 @@ PREFIXES = {"gcc": "gcc-include", "avr-libc": "avr/include", "ArduinoCore-avr": 
 def verified_inputs(build, temp):
     subprocess.run(["shasum", "-a", "256", "-c", "SHA256SUMS"], cwd=build, check=True)
     subprocess.run(["node", ROOT / "bundle.mjs", build / "out", temp], check=True)
-    for name in ("uno.worker.js", "uno.bin", "uno.json"):
+    for name in ("compile.js", "runtime.js", "uno.worker.js", "uno.bin", "uno.json"):
         require(regular(temp / name) == regular(build / "dist" / name), name)
     return json.loads(regular(temp / "uno.json"))["inputs"]
 

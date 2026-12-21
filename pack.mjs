@@ -26,10 +26,14 @@ export function readCompiler(root) {
   const metadata = JSON.parse(readFileSync(join(root, 'uno.json')));
   assert.equal(metadata.target, 'atmega328p');
   assert.equal(metadata.clock, 16000000);
+  const entry = readFileSync(join(root, 'compile.js'));
+  const runtime = readFileSync(join(root, 'runtime.js'));
+  assert.equal(sha(entry), metadata.entry);
+  assert.equal(sha(runtime), metadata.runtime);
   assert.equal(sha(worker), metadata.worker);
   assert.equal(sha(archive), metadata.archive);
   assert.equal(archive.length, metadata.size);
-  return { worker, archive };
+  return { worker, archive, entry, runtime };
 }
 
 export function manifest(path) {
